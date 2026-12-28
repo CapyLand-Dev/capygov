@@ -1,0 +1,1038 @@
+openapi: 3.1.0
+info:
+  title: CapyGov API
+  version: 1.0.0
+  description: |
+    Відкрита система виборів Долини Капібар (CapyLand).
+    Формат підписів, хешів і канонічного JSON описано в docs/protocol.md.
+    Увесь час передається в UTC (ISO 8601, `Z`, точність до секунди).
+
+    До переходу виборів у PUBLISHED жодна відповідь не містить розподілу голосів,
+    лише явку (`voted` / `eligible`).
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: https://gov.capyland.net/api/v1
+
+tags:
+  - name: plugin
+    description: Лише для плагіна capyland-elections. Підпис Ed25519.
+  - name: public
+    description: Без входу.
+  - name: player
+    description: Будь-який гравець CapyLand після входу через SSO (заявки кандидатів).
+  - name: cvk
+    description: Панель ЦВК. Та сама сесія + чинне членство в ЦВК, яке перевіряється на кожен запит.
+
+paths:
+  # ---------------- plugin ----------------
+  /plugin/sync:
+    post:
+      tags: [plugin]
+      summary: Синхронізація раз на 30 с (явка, стан, перевірки) ↔ налаштування, кандидати, скасування
+      description: |
+        Плагін надсилає стан усіх виборів, які знає. API повертає всі вибори,
+        що вже пройшли SCHEDULED і ще не завершені (або завершені, але без прийнятих результатів).
+        Якщо `seq` не більший за останній прийнятий, явка й результати перевірок не оновлюються.
+        Кандидати реєструються на сайті. API віддає `pendingChecks` (кого перевірити за часом гри
+        й віком акаунта), плагін повертає `checks`. Після фіксації API віддає остаточний список кандидатів.
+        Плагін приймає його один раз і без нього голосування не відкриває.
+      security: [{ pluginSignature: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SyncRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SyncResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /plugin/elections/{electionId}/results:
+    put:
+      tags: [plugin]
+      summary: Результати після закриття
+      description: |
+        Ідемпотентно: повтор тих самих результатів (той самий JCS) повертає 200 з тим самим статусом.
+        Інші результати для виборів, де результати вже прийнято, повертають 409.
+        Успішна перевірка → PUBLISHED, неуспішна → DISPUTED з публічною причиною (теж 200).
+      security: [{ pluginSignature: [] }]
+      parameters: [{ $ref: '#/components/parameters/ElectionId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ResultsSubmission' }
+      responses:
+        '200':
+          description: Прийнято й перевірено
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [PUBLISHED, DISPUTED] }
+                  disputeReason: { type: string }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  # ---------------- public ----------------
+  /public/elections:
+    get:
+      tags: [public]
+      security: []
+      summary: Список виборів (без DRAFT)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ElectionSummary' }
+
+  /public/elections/{electionId}:
+    get:
+      tags: [public]
+      security: []
+      summary: Правила, форма, остаточні кандидати, configHash
+      parameters: [{ $ref: '#/components/parameters/ElectionId' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ElectionDetails' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /public/elections/{electionId}/turnout:
+    get:
+      tags: [public]
+      security: []
+      summary: Явка й час останнього оновлення від плагіна
+      parameters: [{ $ref: '#/components/parameters/ElectionId' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Turnout' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /public/elections/{electionId}/results:
+    get:
+      tags: [public]
+      security: []
+      summary: Результати (404 до PUBLISHED/DISPUTED)
+      description: |
+        Повертає підписаний плагіном об'єкт результатів як є, підпис і публічний ключ,
+        щоб перевірити все в браузері. Пошук свого бюлетеня виконується локально.
+      parameters: [{ $ref: '#/components/parameters/ElectionId' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublishedResults' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /public/elections/{electionId}/applications:
+    get:
+      tags: [public]
+      security: []
+      summary: Усі заявки кандидатів з відповідями та статусами
+      parameters: [{ $ref: '#/components/parameters/ElectionId' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Application' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /public/applications/{applicationId}/versions:
+    get:
+      tags: [public]
+      security: []
+      summary: Історія правок заявки, від першої версії
+      parameters: [{ $ref: '#/components/parameters/ApplicationId' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ApplicationVersion' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /public/audit:
+    get:
+      tags: [public]
+      security: []
+      summary: Журнал дій (хеш-ланцюг), від нових до старих
+      parameters:
+        - name: before
+          in: query
+          description: Повернути записи з id < before (пагінація)
+          schema: { type: integer, minimum: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: electionId
+          in: query
+          schema: { $ref: '#/components/schemas/ElectionIdValue' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, headHash]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/AuditEntry' }
+                  headHash: { $ref: '#/components/schemas/Sha256Hex' }
+                  nextBefore: { type: integer }
+
+  /public/cvk:
+    get:
+      tags: [public]
+      security: []
+      summary: Чинний склад ЦВК
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CvkMember' }
+
+  /public/plugin-key:
+    get:
+      tags: [public]
+      security: []
+      summary: Активний публічний ключ плагіна та історія ключів
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [active, history]
+                properties:
+                  active: { $ref: '#/components/schemas/PluginKey' }
+                  history:
+                    type: array
+                    items: { $ref: '#/components/schemas/PluginKey' }
+
+  # ---------------- player ----------------
+  /me:
+    get:
+      tags: [player]
+      summary: Поточний користувач
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /logout:
+    post:
+      tags: [player]
+      summary: Вийти (знищити сесію)
+      security: [{ session: [] }]
+      parameters: [{ $ref: '#/components/parameters/Csrf' }]
+      responses:
+        '204': { description: Вийшли }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /elections/{electionId}/application:
+    put:
+      tags: [player]
+      summary: Подати або змінити власну заявку (лише під час REGISTRATION)
+      description: |
+        Одна заявка на гравця. Кожна зміна створює нову публічну версію.
+        На виборах партій заявку подає голова партії. Чи це справді голова, перевіряють ЦВК і спільнота.
+      security: [{ session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ElectionId'
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApplicationInput' }
+      responses:
+        '200':
+          description: Збережено
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Application' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /elections/{electionId}/application/withdraw:
+    post:
+      tags: [player]
+      summary: Зняти власну кандидатуру (до candidatesFinalAt, остаточно)
+      security: [{ session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ElectionId'
+        - $ref: '#/components/parameters/Csrf'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Application' }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  # ---------------- cvk ----------------
+  /cvk/elections:
+    get:
+      tags: [cvk]
+      summary: Усі вибори, включно з DRAFT
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CvkElection' }
+    post:
+      tags: [cvk]
+      summary: Створити вибори (DRAFT)
+      security: [{ session: [] }]
+      parameters: [{ $ref: '#/components/parameters/Csrf' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ElectionConfig' }
+      responses:
+        '201':
+          description: Створено
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CvkElection' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /cvk/elections/{electionId}:
+    get:
+      tags: [cvk]
+      summary: Вибори з даними для панелі
+      security: [{ session: [] }]
+      parameters: [{ $ref: '#/components/parameters/ElectionId' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CvkElection' }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [cvk]
+      summary: Змінити налаштування (лише DRAFT; `electionId` у тілі має збігатися)
+      description: Відкриті пропозиції SCHEDULE для цих виборів скасовуються, бо змінився configHash.
+      security: [{ session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ElectionId'
+        - $ref: '#/components/parameters/Csrf'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ElectionConfig' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CvkElection' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409':
+          description: Вибори не в DRAFT
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /cvk/proposals:
+    get:
+      tags: [cvk]
+      summary: Пропозиції, що чекають другого підтвердження
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Proposal' }
+    post:
+      tags: [cvk]
+      summary: Створити пропозицію (автор автоматично дає перше підтвердження)
+      security: [{ session: [] }]
+      parameters: [{ $ref: '#/components/parameters/Csrf' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProposalInput' }
+      responses:
+        '201':
+          description: Створено
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proposal' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /cvk/proposals/{proposalId}/approve:
+    post:
+      tags: [cvk]
+      summary: Друге підтвердження. Має дати інший член ЦВК, ніж автор
+      security: [{ session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ProposalId'
+        - $ref: '#/components/parameters/Csrf'
+      responses:
+        '200':
+          description: Підтверджено й виконано
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proposal' }
+        '403':
+          description: Та сама людина, що й автор, або не член ЦВК
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: Пропозиція вже виконана, відкликана, прострочена або застаріла
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /cvk/proposals/{proposalId}/withdraw:
+    post:
+      tags: [cvk]
+      summary: Відкликати свою пропозицію
+      security: [{ session: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ProposalId'
+        - $ref: '#/components/parameters/Csrf'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Proposal' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+components:
+  securitySchemes:
+    pluginSignature:
+      type: apiKey
+      in: header
+      name: X-CapyGov-Signature
+      description: Ed25519, а також `X-CapyGov-Key-Id` і `X-CapyGov-Timestamp`. Див. docs/protocol.md §3.
+    session:
+      type: apiKey
+      in: cookie
+      name: __Host-capygov_session
+      description: Видається після входу через core-api (SSO). HttpOnly, Secure, SameSite=Strict.
+
+  parameters:
+    ElectionId:
+      name: electionId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/ElectionIdValue' }
+    ProposalId:
+      name: proposalId
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    ApplicationId:
+      name: applicationId
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    Csrf:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      schema: { type: string }
+
+  responses:
+    Error:
+      description: Помилка
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: Машинний код, напр. `bad_signature`, `expired`, `replay`, `not_draft`, `same_approver`
+        message: { type: string, description: Пояснення українською }
+
+    ElectionIdValue:
+      type: string
+      pattern: '^[a-z0-9][a-z0-9-]{2,63}$'
+      examples: [president-2027-01]
+    Uuid:
+      type: string
+      format: uuid
+    Sha256Hex:
+      type: string
+      pattern: '^[0-9a-f]{64}$'
+    UtcTime:
+      type: string
+      format: date-time
+      pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$'
+    Nickname:
+      type: string
+      pattern: '^[A-Za-z0-9_]{3,16}$'
+    BallotCode:
+      type: string
+      pattern: '^[0-9A-HJKMNP-TV-Z]{8}-[A-Z0-9]{3,12}$'
+
+    ElectionStatus:
+      type: string
+      description: |
+        DRAFT → SCHEDULED → REGISTRATION → CAMPAIGN → VOTING → CLOSED → PUBLISHED; також CANCELLED і DISPUTED.
+        CAMPAIGN — від закриття реєстрації до голосування: розгляд заявок, оскарження, агітація.
+        REGISTRATION/CAMPAIGN/VOTING/CLOSED API визначає за часом із налаштувань (плагін перемикає їх сам).
+      enum: [DRAFT, SCHEDULED, REGISTRATION, CAMPAIGN, VOTING, CLOSED, PUBLISHED, CANCELLED, DISPUTED]
+
+    Requirements:
+      type: object
+      additionalProperties: false
+      required: [minPlaytimeHours, minAccountAgeDays]
+      properties:
+        minPlaytimeHours: { type: integer, minimum: 0, maximum: 100000 }
+        minAccountAgeDays: { type: integer, minimum: 0, maximum: 10000 }
+
+    Station:
+      type: object
+      additionalProperties: false
+      required: [id, name, world, x, y, z, radius]
+      properties:
+        id: { type: string, pattern: '^[a-z0-9-]{1,32}$' }
+        name: { type: string, minLength: 1, maxLength: 64 }
+        world: { type: string, minLength: 1, maxLength: 64 }
+        x: { type: integer }
+        y: { type: integer }
+        z: { type: integer }
+        radius: { type: integer, minimum: 1, maximum: 32, description: Радіус дільниці в блоках }
+
+    ElectionConfig:
+      type: object
+      description: |
+        Налаштування виборів. Саме від цього об'єкта рахується configHash (JCS → SHA-256).
+        Лише цілі числа, без null. Дати визначає ЦВК, але API і база вимагають:
+        registrationStartsAt < registrationEndsAt < candidatesFinalAt;
+        votingStartsAt >= registrationEndsAt + 7 діб (168 годин);
+        votingStartsAt >= candidatesFinalAt + 24 години (запас, щоб список дійшов до плагіна);
+        votingStartsAt < votingEndsAt.
+      additionalProperties: false
+      required: [electionId, title, office, registrationStartsAt, registrationEndsAt, candidatesFinalAt, votingStartsAt, votingEndsAt, voter, candidate, application, stations, texts, winRule]
+      properties:
+        electionId: { $ref: '#/components/schemas/ElectionIdValue' }
+        title: { type: string, minLength: 3, maxLength: 120 }
+        office: { type: string, minLength: 2, maxLength: 60, description: 'Посада, напр. «Президент»' }
+        registrationStartsAt: { $ref: '#/components/schemas/UtcTime' }
+        registrationEndsAt: { $ref: '#/components/schemas/UtcTime' }
+        candidatesFinalAt:
+          $ref: '#/components/schemas/UtcTime'
+          description: Кінець розгляду. Невідхилені заявки, що виконали вимоги, реєструються автоматично
+        votingStartsAt: { $ref: '#/components/schemas/UtcTime' }
+        votingEndsAt: { $ref: '#/components/schemas/UtcTime' }
+        voter: { $ref: '#/components/schemas/Requirements' }
+        candidate: { $ref: '#/components/schemas/Requirements' }
+        application: { $ref: '#/components/schemas/ApplicationForm' }
+        stations:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items: { $ref: '#/components/schemas/Station' }
+        texts:
+          type: object
+          additionalProperties: false
+          required: [menuTitle, confirmTitle]
+          properties:
+            menuTitle: { type: string, minLength: 1, maxLength: 32 }
+            confirmTitle: { type: string, minLength: 1, maxLength: 32 }
+            intro: { type: string, maxLength: 500, description: Текст перед вибором кандидата }
+        winRule:
+          type: string
+          enum: [PLURALITY]
+          description: Відносна більшість. За нічиєї публікується нічия без переможця.
+
+    Candidate:
+      type: object
+      additionalProperties: false
+      required: [id, nickname]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        nickname: { $ref: '#/components/schemas/Nickname' }
+        partyName:
+          type: string
+          maxLength: 60
+          description: Лише на виборах партій. Тоді в бюлетені показується партія, а nickname — її голова
+
+    # --- заявки ---
+    ApplicationForm:
+      type: object
+      description: Форма, яку складає ЦВК. Частина config, тому після DRAFT не змінюється
+      additionalProperties: false
+      required: [applicants, fields]
+      properties:
+        applicants:
+          type: string
+          enum: [PLAYER, PARTY]
+          description: Хто балотується. PLAYER — гравець (напр. президент), PARTY — партія, яку подає її голова
+        fields:
+          type: array
+          maxItems: 30
+          items: { $ref: '#/components/schemas/FormField' }
+
+    FormField:
+      type: object
+      description: Усі відповіді публічні. `maxLength` діє для SHORT_TEXT і LONG_TEXT, `options` обов'язкове лише для CHOICE
+      additionalProperties: false
+      required: [id, type, label, required]
+      properties:
+        id: { type: string, pattern: '^[a-z][a-z0-9_]{0,31}$' }
+        type: { type: string, enum: [SHORT_TEXT, LONG_TEXT, CHOICE, LINK, CHECKBOX] }
+        label: { type: string, minLength: 1, maxLength: 200 }
+        help: { type: string, maxLength: 500 }
+        required: { type: boolean, description: 'Для CHECKBOX означає, що галочку треба поставити' }
+        maxLength: { type: integer, minimum: 1, maximum: 5000 }
+        options:
+          type: array
+          minItems: 2
+          maxItems: 20
+          uniqueItems: true
+          items: { type: string, minLength: 1, maxLength: 100 }
+
+    Answers:
+      type: object
+      description: Ключ — id поля. LINK приймає лише https
+      additionalProperties:
+        oneOf:
+          - { type: string, maxLength: 5000 }
+          - { type: boolean }
+
+    ApplicationInput:
+      type: object
+      additionalProperties: false
+      required: [answers]
+      properties:
+        partyName: { type: string, minLength: 2, maxLength: 60, description: Обов'язкове лише на виборах партій }
+        answers: { $ref: '#/components/schemas/Answers' }
+
+    ApplicationVersion:
+      type: object
+      required: [version, at, answers, answersHash]
+      properties:
+        version: { type: integer, minimum: 1 }
+        at: { $ref: '#/components/schemas/UtcTime' }
+        partyName: { type: string, minLength: 2, maxLength: 60, description: Обов'язкове лише на виборах партій }
+        answers: { $ref: '#/components/schemas/Answers' }
+        answersHash:
+          $ref: '#/components/schemas/Sha256Hex'
+          description: SHA-256 від JCS(answers). Саме він потрапляє в журнал
+
+    Application:
+      type: object
+      required: [id, electionId, uuid, nickname, status, check, current]
+      properties:
+        id: { type: integer, minimum: 1 }
+        electionId: { $ref: '#/components/schemas/ElectionIdValue' }
+        uuid: { $ref: '#/components/schemas/Uuid' }
+        nickname: { $ref: '#/components/schemas/Nickname' }
+        status:
+          type: string
+          enum: [SUBMITTED, REJECTED, WITHDRAWN, REGISTERED, NOT_REGISTERED]
+          description: NOT_REGISTERED — не виконано вимоги щодо часу гри чи віку акаунта
+        statusReason: { type: string, description: Публічна причина для REJECTED і NOT_REGISTERED }
+        check: { type: string, enum: [PENDING, PASSED, FAILED], description: Перевірка часу гри й віку акаунта плагіном }
+        current: { $ref: '#/components/schemas/ApplicationVersion' }
+
+    Me:
+      type: object
+      required: [uuid, nickname, isCvk, csrfToken]
+      properties:
+        uuid: { $ref: '#/components/schemas/Uuid' }
+        nickname: { $ref: '#/components/schemas/Nickname' }
+        isCvk: { type: boolean }
+        csrfToken: { type: string }
+
+    # --- plugin ---
+    PluginElectionState:
+      type: object
+      additionalProperties: false
+      required: [id, state, configHash, voted]
+      properties:
+        id: { $ref: '#/components/schemas/ElectionIdValue' }
+        state: { type: string, enum: [SCHEDULED, REGISTRATION, CAMPAIGN, VOTING, CLOSED, CANCELLED] }
+        configHash: { $ref: '#/components/schemas/Sha256Hex' }
+        voted: { type: integer, minimum: 0 }
+        eligible:
+          type: integer
+          minimum: 0
+          description: Розмір знімка виборців. Немає до початку VOTING.
+        candidatesHash:
+          $ref: '#/components/schemas/Sha256Hex'
+          description: Хеш прийнятого списку кандидатів. Немає, доки плагін його не отримав
+        resultsPending:
+          type: boolean
+          description: Плагін має непередані результати (для індикатора в панелі)
+
+    SyncRequest:
+      type: object
+      additionalProperties: false
+      required: [seq, pluginVersion, elections]
+      properties:
+        seq: { type: integer, minimum: 1 }
+        pluginVersion: { type: string, maxLength: 32 }
+        elections:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/PluginElectionState' }
+        checks:
+          type: array
+          description: Результати перевірок із pendingChecks попередньої відповіді
+          maxItems: 200
+          items:
+            type: object
+            additionalProperties: false
+            required: [applicationId, passed]
+            properties:
+              applicationId: { type: integer, minimum: 1 }
+              passed: { type: boolean }
+              reason: { type: string, enum: [PLAYTIME, ACCOUNT_AGE, NEVER_PLAYED] }
+
+    SyncResponse:
+      type: object
+      required: [serverTime, pendingChecks, elections]
+      properties:
+        serverTime: { $ref: '#/components/schemas/UtcTime' }
+        pendingChecks:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            required: [applicationId, electionId, uuid]
+            properties:
+              applicationId: { type: integer, minimum: 1 }
+              electionId: { $ref: '#/components/schemas/ElectionIdValue' }
+              uuid: { $ref: '#/components/schemas/Uuid' }
+        elections:
+          type: array
+          items:
+            type: object
+            required: [id, configHash, config, cancelled]
+            properties:
+              id: { $ref: '#/components/schemas/ElectionIdValue' }
+              configHash: { $ref: '#/components/schemas/Sha256Hex' }
+              config: { $ref: '#/components/schemas/ElectionConfig' }
+              candidates:
+                type: array
+                description: Остаточний список, відсортований за id. З'являється разом із candidatesHash після фіксації
+                items: { $ref: '#/components/schemas/Candidate' }
+              candidatesHash: { $ref: '#/components/schemas/Sha256Hex' }
+              cancelled: { type: boolean }
+              cancelReason: { type: string }
+
+    ElectionResults:
+      type: object
+      description: |
+        Об'єкт, який підписує плагін (docs/protocol.md §5). `ballots` відсортовано за code,
+        `voters` за UUID. Ні часу, ні інших даних, що зв'язують бюлетень із виборцем.
+      additionalProperties: false
+      required: [electionId, configHash, candidatesHash, pluginVersion, eligible, candidates, tally, ballots, voters]
+      properties:
+        electionId: { $ref: '#/components/schemas/ElectionIdValue' }
+        configHash: { $ref: '#/components/schemas/Sha256Hex' }
+        candidatesHash: { $ref: '#/components/schemas/Sha256Hex' }
+        pluginVersion: { type: string, maxLength: 32 }
+        eligible: { type: integer, minimum: 0 }
+        candidates:
+          type: array
+          items: { $ref: '#/components/schemas/Candidate' }
+        tally:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [candidateId, votes]
+            properties:
+              candidateId: { $ref: '#/components/schemas/Uuid' }
+              votes: { type: integer, minimum: 0 }
+        ballots:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, candidateId]
+            properties:
+              code: { $ref: '#/components/schemas/BallotCode' }
+              candidateId: { $ref: '#/components/schemas/Uuid' }
+        voters:
+          type: array
+          items: { $ref: '#/components/schemas/Uuid' }
+
+    ResultsSubmission:
+      type: object
+      additionalProperties: false
+      required: [results, signature, keyId]
+      properties:
+        results: { $ref: '#/components/schemas/ElectionResults' }
+        signature: { type: string, description: base64url Ed25519 від "CAPYGOV-RESULTS-V1\n" + JCS(results) }
+        keyId: { type: string, pattern: '^[0-9a-f]{16}$' }
+
+    # --- public ---
+    ElectionSummary:
+      type: object
+      required: [id, title, office, status, votingStartsAt, votingEndsAt]
+      properties:
+        id: { $ref: '#/components/schemas/ElectionIdValue' }
+        title: { type: string }
+        office: { type: string }
+        status: { $ref: '#/components/schemas/ElectionStatus' }
+        registrationStartsAt: { $ref: '#/components/schemas/UtcTime' }
+        votingStartsAt: { $ref: '#/components/schemas/UtcTime' }
+        votingEndsAt: { $ref: '#/components/schemas/UtcTime' }
+
+    ElectionDetails:
+      type: object
+      required: [id, status, config, configHash, candidates]
+      properties:
+        id: { $ref: '#/components/schemas/ElectionIdValue' }
+        status: { $ref: '#/components/schemas/ElectionStatus' }
+        config: { $ref: '#/components/schemas/ElectionConfig' }
+        configHash: { $ref: '#/components/schemas/Sha256Hex' }
+        serverAcceptedAt:
+          $ref: '#/components/schemas/UtcTime'
+          description: Коли плагін уперше повідомив той самий configHash
+        candidates:
+          type: array
+          description: Остаточний список. Порожній до фіксації, до того дивіться заявки
+          items: { $ref: '#/components/schemas/Candidate' }
+        candidatesHash: { $ref: '#/components/schemas/Sha256Hex' }
+        cancelReason: { type: string }
+        disputeReason: { type: string }
+
+    Turnout:
+      type: object
+      required: [electionId, voted]
+      properties:
+        electionId: { $ref: '#/components/schemas/ElectionIdValue' }
+        voted: { type: integer, minimum: 0 }
+        eligible: { type: integer, minimum: 0 }
+        updatedAt:
+          $ref: '#/components/schemas/UtcTime'
+          description: Час останнього прийнятого sync. Немає, якщо sync ще не було.
+
+    PublishedResults:
+      type: object
+      required: [status, results, signature, keyId, publicKey, outcome]
+      properties:
+        status: { type: string, enum: [PUBLISHED, DISPUTED] }
+        disputeReason: { type: string }
+        results: { $ref: '#/components/schemas/ElectionResults' }
+        signature: { type: string }
+        keyId: { type: string }
+        publicKey: { type: string, description: 'base64url, 32 байти Ed25519' }
+        outcome:
+          type: object
+          required: [kind]
+          properties:
+            kind: { type: string, enum: [WINNER, TIE, NO_VOTES] }
+            winnerIds:
+              type: array
+              description: 1 переможець для WINNER, ≥2 для TIE
+              items: { $ref: '#/components/schemas/Uuid' }
+
+    AuditActor:
+      oneOf:
+        - type: object
+          required: [type, uuid, nickname]
+          properties:
+            type: { type: string, enum: [cvk, player] }
+            uuid: { $ref: '#/components/schemas/Uuid' }
+            nickname: { $ref: '#/components/schemas/Nickname' }
+        - type: object
+          required: [type]
+          properties:
+            type: { const: plugin }
+        - type: object
+          required: [type, name]
+          properties:
+            type: { const: system }
+            name: { type: string, description: 'напр. «cli»' }
+
+    AuditEntry:
+      type: object
+      required: [id, at, actor, action, changes, prevHash, hash]
+      properties:
+        id: { type: integer, minimum: 1 }
+        at: { $ref: '#/components/schemas/UtcTime' }
+        actor: { $ref: '#/components/schemas/AuditActor' }
+        action:
+          type: string
+          enum:
+            - CVK_MEMBER_ADDED
+            - CVK_MEMBER_REMOVED
+            - PLUGIN_KEY_SET
+            - ELECTION_CREATED
+            - ELECTION_UPDATED
+            - PROPOSAL_CREATED
+            - PROPOSAL_APPROVED
+            - PROPOSAL_WITHDRAWN
+            - ELECTION_SCHEDULED
+            - ELECTION_CANCELLED
+            - CONFIG_ACCEPTED_BY_SERVER
+            - APPLICATION_SUBMITTED
+            - APPLICATION_UPDATED
+            - APPLICATION_WITHDRAWN
+            - APPLICATION_CHECKED
+            - APPLICATION_REJECTED
+            - CANDIDATES_FINALIZED
+            - ELECTION_PUBLISHED
+            - ELECTION_DISPUTED
+        electionId: { $ref: '#/components/schemas/ElectionIdValue' }
+        changes:
+          type: object
+          required: [before, after]
+          properties:
+            before: { type: object }
+            after: { type: object }
+        prevHash: { $ref: '#/components/schemas/Sha256Hex' }
+        hash: { $ref: '#/components/schemas/Sha256Hex' }
+
+    CvkMember:
+      type: object
+      required: [uuid, nickname, since]
+      properties:
+        uuid: { $ref: '#/components/schemas/Uuid' }
+        nickname: { $ref: '#/components/schemas/Nickname' }
+        since: { $ref: '#/components/schemas/UtcTime' }
+        basis: { type: string, description: Посилання на рішення парламенту }
+
+    PluginKey:
+      type: object
+      required: [keyId, publicKey, since]
+      properties:
+        keyId: { type: string }
+        publicKey: { type: string }
+        since: { $ref: '#/components/schemas/UtcTime' }
+        until: { $ref: '#/components/schemas/UtcTime' }
+
+    # --- cvk ---
+    CvkElection:
+      allOf:
+        - $ref: '#/components/schemas/ElectionDetails'
+        - type: object
+          properties:
+            pluginConfigHash:
+              $ref: '#/components/schemas/Sha256Hex'
+              description: Останній configHash, який повідомив плагін
+            configAcceptedByServer:
+              type: boolean
+              description: «Сервер прийняв налаштування». Якщо false ближче до старту, панель попереджає
+            resultsPending: { type: boolean }
+            lastSyncAt: { $ref: '#/components/schemas/UtcTime' }
+
+    ProposalInput:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [kind, electionId, configHash]
+          properties:
+            kind: { const: SCHEDULE }
+            electionId: { $ref: '#/components/schemas/ElectionIdValue' }
+            configHash:
+              $ref: '#/components/schemas/Sha256Hex'
+              description: Хеш, який бачив автор. Якщо налаштування змінилися, пропозиція застаріває
+        - type: object
+          additionalProperties: false
+          required: [kind, electionId, reason]
+          properties:
+            kind: { const: CANCEL }
+            electionId: { $ref: '#/components/schemas/ElectionIdValue' }
+            reason: { type: string, minLength: 10, maxLength: 1000, description: Публічна причина }
+        - type: object
+          additionalProperties: false
+          required: [kind, nickname, basis]
+          properties:
+            kind: { const: CVK_ADD }
+            nickname: { $ref: '#/components/schemas/Nickname' }
+            basis: { type: string, minLength: 5, maxLength: 500, description: Посилання на рішення парламенту }
+        - type: object
+          additionalProperties: false
+          required: [kind, uuid, basis]
+          properties:
+            kind: { const: CVK_REMOVE }
+            uuid: { $ref: '#/components/schemas/Uuid' }
+            basis: { type: string, minLength: 5, maxLength: 500 }
+        - type: object
+          additionalProperties: false
+          required: [kind, applicationId, reason]
+          properties:
+            kind: { const: REJECT_APPLICATION }
+            applicationId: { type: integer, minimum: 1 }
+            reason: { type: string, minLength: 10, maxLength: 1000, description: Публічна причина }
+
+    Proposal:
+      type: object
+      required: [id, kind, payload, status, createdBy, createdAt, expiresAt, approvals]
+      properties:
+        id: { type: integer }
+        kind: { type: string, enum: [SCHEDULE, CANCEL, CVK_ADD, CVK_REMOVE, REJECT_APPLICATION] }
+        payload: { type: object }
+        status: { type: string, enum: [OPEN, EXECUTED, WITHDRAWN, EXPIRED, STALE] }
+        createdBy: { $ref: '#/components/schemas/CvkMember' }
+        createdAt: { $ref: '#/components/schemas/UtcTime' }
+        expiresAt: { $ref: '#/components/schemas/UtcTime' }
+        approvals:
+          type: array
+          items:
+            type: object
+            required: [uuid, nickname, at]
+            properties:
+              uuid: { $ref: '#/components/schemas/Uuid' }
+              nickname: { $ref: '#/components/schemas/Nickname' }
+              at: { $ref: '#/components/schemas/UtcTime' }

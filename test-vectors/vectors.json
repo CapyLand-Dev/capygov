@@ -1,0 +1,210 @@
+{
+  "note": "Тестовий ключ — лише для перевірки реалізацій. Не використовувати в проді.",
+  "key": {
+    "seedHex": "abf7cdf07d724d6eadbce84fbe6e0884f14f105a66654cf3eb018718d8c5f5c1",
+    "publicKeyB64url": "ZaGA8Q4FIkkTT4qVLVz1UhgZPQhmITMxaFyFMdDql_I",
+    "keyId": "586848fbcac6d665"
+  },
+  "jcs": [
+    {
+      "input": {
+        "b": 1,
+        "a": "x",
+        "c": [
+          3,
+          {
+            "z": true,
+            "y": false
+          }
+        ]
+      },
+      "canonical": "{\"a\":\"x\",\"b\":1,\"c\":[3,{\"y\":false,\"z\":true}]}"
+    },
+    {
+      "input": {
+        "Київ": "Долина Капібар",
+        "€": "euro",
+        "\r": "cr",
+        "é": 1
+      },
+      "canonical": "{\"\\r\":\"cr\",\"é\":1,\"Київ\":\"Долина Капібар\",\"€\":\"euro\"}"
+    },
+    {
+      "input": {
+        "s": "лапки \" і \\ та \n перенос \u0007"
+      },
+      "canonical": "{\"s\":\"лапки \\\" і \\\\ та \\n перенос \\u0007\"}"
+    }
+  ],
+  "configHash": {
+    "config": {
+      "electionId": "president-2027-01",
+      "title": "Вибори президента Долини Капібар",
+      "office": "Президент",
+      "registrationStartsAt": "2027-01-10T10:00:00Z",
+      "registrationEndsAt": "2027-01-15T18:00:00Z",
+      "candidatesFinalAt": "2027-01-20T18:00:00Z",
+      "votingStartsAt": "2027-01-23T10:00:00Z",
+      "votingEndsAt": "2027-01-24T18:00:00Z",
+      "voter": {
+        "minPlaytimeHours": 10,
+        "minAccountAgeDays": 7
+      },
+      "candidate": {
+        "minPlaytimeHours": 50,
+        "minAccountAgeDays": 30
+      },
+      "application": {
+        "applicants": "PLAYER",
+        "fields": [
+          {
+            "id": "program",
+            "type": "LONG_TEXT",
+            "label": "Ваша програма",
+            "required": true,
+            "maxLength": 3000
+          },
+          {
+            "id": "rules",
+            "type": "CHECKBOX",
+            "label": "Я прочитав конституцію",
+            "required": true
+          }
+        ]
+      },
+      "stations": [
+        {
+          "id": "spawn",
+          "name": "Дільниця на спавні",
+          "world": "world",
+          "x": 120,
+          "y": 64,
+          "z": -340,
+          "radius": 6
+        }
+      ],
+      "texts": {
+        "menuTitle": "Бюлетень",
+        "confirmTitle": "Підтвердіть вибір"
+      },
+      "winRule": "PLURALITY"
+    },
+    "canonical": "{\"application\":{\"applicants\":\"PLAYER\",\"fields\":[{\"id\":\"program\",\"label\":\"Ваша програма\",\"maxLength\":3000,\"required\":true,\"type\":\"LONG_TEXT\"},{\"id\":\"rules\",\"label\":\"Я прочитав конституцію\",\"required\":true,\"type\":\"CHECKBOX\"}]},\"candidate\":{\"minAccountAgeDays\":30,\"minPlaytimeHours\":50},\"candidatesFinalAt\":\"2027-01-20T18:00:00Z\",\"electionId\":\"president-2027-01\",\"office\":\"Президент\",\"registrationEndsAt\":\"2027-01-15T18:00:00Z\",\"registrationStartsAt\":\"2027-01-10T10:00:00Z\",\"stations\":[{\"id\":\"spawn\",\"name\":\"Дільниця на спавні\",\"radius\":6,\"world\":\"world\",\"x\":120,\"y\":64,\"z\":-340}],\"texts\":{\"confirmTitle\":\"Підтвердіть вибір\",\"menuTitle\":\"Бюлетень\"},\"title\":\"Вибори президента Долини Капібар\",\"voter\":{\"minAccountAgeDays\":7,\"minPlaytimeHours\":10},\"votingEndsAt\":\"2027-01-24T18:00:00Z\",\"votingStartsAt\":\"2027-01-23T10:00:00Z\",\"winRule\":\"PLURALITY\"}",
+    "configHash": "ec4f71b5f8b93f1a48384f66f9f915000c120616400f0f8adde373398f141d08"
+  },
+  "candidatesHash": {
+    "candidates": [
+      {
+        "id": "11111111-1111-4111-8111-111111111111",
+        "nickname": "Kapi"
+      },
+      {
+        "id": "22222222-2222-4222-8222-222222222222",
+        "nickname": "Bara",
+        "partyName": "Партія Річки"
+      }
+    ],
+    "canonical": "[{\"id\":\"11111111-1111-4111-8111-111111111111\",\"nickname\":\"Kapi\"},{\"id\":\"22222222-2222-4222-8222-222222222222\",\"nickname\":\"Bara\",\"partyName\":\"Партія Річки\"}]",
+    "candidatesHash": "9a458ab03079edb8ce132fbe22792cbcce014a99cecd18aeefdc1470acbf82c6"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/plugin/sync",
+    "timestamp": 1800000000,
+    "body": "{\"seq\":1532,\"pluginVersion\":\"1.0.0\",\"elections\":[{\"id\":\"president-2027-01\",\"state\":\"VOTING\",\"configHash\":\"ec4f71b5f8b93f1a48384f66f9f915000c120616400f0f8adde373398f141d08\",\"voted\":42,\"eligible\":80,\"candidatesHash\":\"9a458ab03079edb8ce132fbe22792cbcce014a99cecd18aeefdc1470acbf82c6\"}]}",
+    "bodyHash": "cf32e6235386a50dc1219435a5d14fbbd467421c21d8eeca1d5b449586bef301",
+    "signingString": "CAPYGOV-REQ-V1\nPOST\n/api/v1/plugin/sync\n1800000000\ncf32e6235386a50dc1219435a5d14fbbd467421c21d8eeca1d5b449586bef301",
+    "signature": "CFz2Uli-64FZTRRa3l_OCuoObmpBAmFuCVIU5NZ3x1Xi1HMoy7R68sOOYMlH7bkYtcEMGA-DXZmi_aC_XG3mDQ",
+    "emptyBodyHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "results": {
+    "results": {
+      "electionId": "president-2027-01",
+      "configHash": "ec4f71b5f8b93f1a48384f66f9f915000c120616400f0f8adde373398f141d08",
+      "candidatesHash": "9a458ab03079edb8ce132fbe22792cbcce014a99cecd18aeefdc1470acbf82c6",
+      "pluginVersion": "1.0.0",
+      "eligible": 80,
+      "candidates": [
+        {
+          "id": "11111111-1111-4111-8111-111111111111",
+          "nickname": "Kapi"
+        },
+        {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "nickname": "Bara",
+          "partyName": "Партія Річки"
+        }
+      ],
+      "tally": [
+        {
+          "candidateId": "11111111-1111-4111-8111-111111111111",
+          "votes": 2
+        },
+        {
+          "candidateId": "22222222-2222-4222-8222-222222222222",
+          "votes": 1
+        }
+      ],
+      "ballots": [
+        {
+          "code": "3HQ0Z7VA-RIVER",
+          "candidateId": "11111111-1111-4111-8111-111111111111"
+        },
+        {
+          "code": "7K2M9QXA-KAPI",
+          "candidateId": "22222222-2222-4222-8222-222222222222"
+        },
+        {
+          "code": "D9W1PB4C-MOON",
+          "candidateId": "11111111-1111-4111-8111-111111111111"
+        }
+      ],
+      "voters": [
+        "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+      ]
+    },
+    "message": "CAPYGOV-RESULTS-V1\n{\"ballots\":[{\"candidateId\":\"11111111-1111-4111-8111-111111111111\",\"code\":\"3HQ0Z7VA-RIVER\"},{\"candidateId\":\"22222222-2222-4222-8222-222222222222\",\"code\":\"7K2M9QXA-KAPI\"},{\"candidateId\":\"11111111-1111-4111-8111-111111111111\",\"code\":\"D9W1PB4C-MOON\"}],\"candidates\":[{\"id\":\"11111111-1111-4111-8111-111111111111\",\"nickname\":\"Kapi\"},{\"id\":\"22222222-2222-4222-8222-222222222222\",\"nickname\":\"Bara\",\"partyName\":\"Партія Річки\"}],\"candidatesHash\":\"9a458ab03079edb8ce132fbe22792cbcce014a99cecd18aeefdc1470acbf82c6\",\"configHash\":\"ec4f71b5f8b93f1a48384f66f9f915000c120616400f0f8adde373398f141d08\",\"electionId\":\"president-2027-01\",\"eligible\":80,\"pluginVersion\":\"1.0.0\",\"tally\":[{\"candidateId\":\"11111111-1111-4111-8111-111111111111\",\"votes\":2},{\"candidateId\":\"22222222-2222-4222-8222-222222222222\",\"votes\":1}],\"voters\":[\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"cccccccc-cccc-4ccc-8ccc-cccccccccccc\"]}",
+    "signature": "EfJw5BazH_narCGGk35zYMRHn8Q8WioG_FQTpbj2NzjLjuuP-XEsFo-nLaj312T0T0JKgcSkg8VGO76J4kiXBw"
+  },
+  "audit": [
+    {
+      "id": 1,
+      "at": "2027-01-01T12:00:00Z",
+      "actor": {
+        "type": "system",
+        "name": "cli"
+      },
+      "action": "CVK_MEMBER_ADDED",
+      "changes": {
+        "before": {},
+        "after": {
+          "uuid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "nickname": "Kapi"
+        }
+      },
+      "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "0ad53bc6a818936dbfcd3422fc41549800274f6f76a1b93ac40a992b30a802f3"
+    },
+    {
+      "id": 2,
+      "at": "2027-01-02T12:00:00Z",
+      "actor": {
+        "type": "cvk",
+        "uuid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "nickname": "Kapi"
+      },
+      "action": "ELECTION_CREATED",
+      "electionId": "president-2027-01",
+      "changes": {
+        "before": {},
+        "after": {
+          "title": "Вибори президента Долини Капібар"
+        }
+      },
+      "prevHash": "0ad53bc6a818936dbfcd3422fc41549800274f6f76a1b93ac40a992b30a802f3",
+      "hash": "f0ab1069ae52e31307116ae6e848e434b03b9ed6ec88a9e7b8a375bba902440e"
+    }
+  ]
+}

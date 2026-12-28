@@ -1,0 +1,20 @@
+name: CapyElections
+version: ${version}
+main: net.capyland.elections.ElectionsPlugin
+api-version: '1.21'
+description: Відкрита система виборів Долини Капібар (CapyGov)
+website: https://gov.capyland.net
+libraries:
+  - org.jetbrains.kotlin:kotlin-stdlib:${kotlinVersion}
+commands:
+  vybory:
+    description: Вибори — голосування на дільниці, реєстрація кандидата
+    usage: /vybory [kandydat]
+    aliases: [elections]
+  vybory-admin:
+    description: Службові команди плагіна виборів
+    usage: /vybory-admin <key|status|sync>
+    permission: capyelections.admin
+permissions:
+  capyelections.admin:
+    default: op

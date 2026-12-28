@@ -1,0 +1,4 @@
+# Усі налаштування виборів приходять із gov.capyland.net (панель ЦВК).
+# Тут лише адреса API та шлях до приватного ключа Ed25519 (створюється при першому запуску).
+apiUrl: "https://gov.capyland.net/api/v1"
+privateKeyPath: "plugins/CapyElections/plugin-ed25519.key"
