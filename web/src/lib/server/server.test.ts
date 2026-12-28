@@ -7,7 +7,7 @@ import { Invalid, parseAnswers, parseConfig, type ElectionConfig } from '../elec
 import { auditHash, checkResults, hashJson, jcs, keyIdOf, outcomeOf, requestMessage, resultsMessage, verifyEd25519, type Results } from '../protocol.ts';
 import { applicationsOf, saveApplication, versionsOf, withdrawApplication } from './applications.ts';
 import { auditPage, verifyChain } from './audit.ts';
-import { addMember, approve, isMember, members, openProposals, propose, withdraw } from './cvk.ts';
+import { addMember, approve, isMember, members, openProposals, propose, removeMember, withdraw } from './cvk.ts';
 import { inTx, sql } from './db.ts';
 import { candidatesOf, createElection, finalizeDue, getElection, listElections, publishedResults, updateElection } from './elections.ts';
 import { acceptResults, authenticate, setPluginKey, sync } from './plugin.ts';
@@ -21,7 +21,6 @@ const u = (n: number) => `${String(n).repeat(8)}-${String(n).repeat(4)}-4${Strin
 const A = { type: 'cvk' as const, uuid: u(1), nickname: 'CvkA' };
 const B = { type: 'cvk' as const, uuid: u(2), nickname: 'CvkB' };
 const P3 = { uuid: u(3), nickname: 'Kapi' }, P4 = { uuid: u(4), nickname: 'Bara' }, P5 = { uuid: u(5), nickname: 'Newbie' };
-const noFind = async () => null;
 const ID = 'president-2027-01';
 let T0 = 0;
 const at = (days: number) => new Date(Math.floor((T0 + days * 86_400_000) / 1000) * 1000).toISOString().slice(0, 19) + 'Z';
@@ -41,7 +40,7 @@ beforeEach(async () => {
 	vi.useFakeTimers({ toFake: ['Date'], now: T0 });
 	seq = 0;
 	await owner.unsafe(`set session_replication_role = replica; truncate audit_log, approvals, proposals, candidates, application_versions, applications, results, elections, sessions, plugin_keys, seen_signatures, cvk_members cascade; update plugin_state set last_seq = 0; set session_replication_role = default`);
-	for (const m of [A, B]) await inTx((tx) => addMember(tx, { type: 'system', name: 'cli' }, { uuid: m.uuid, nickname: m.nickname, basis: 'рішення №1' }));
+	for (const m of [A, B]) await inTx((tx) => addMember(tx, { type: 'system', name: 'cli' }, { uuid: m.uuid, nickname: m.nickname }));
 	await setPluginKey(V.key.publicKeyB64url, { type: 'system', name: 'cli' });
 });
 afterEach(async () => { expect(await verifyChain()).toBeNull(); vi.useRealTimers(); });
@@ -49,7 +48,7 @@ afterAll(async () => { await sql.end(); await owner.end(); });
 
 async function schedule(over: object = {}) {
 	await createElection(A, config(over));
-	const id = await propose(A, { kind: 'SCHEDULE', electionId: ID, configHash: (await getElection(ID, true))!.configHash }, noFind);
+	const id = await propose(A, { kind: 'SCHEDULE', electionId: ID, configHash: (await getElection(ID, true))!.configHash });
 	await approve(B, id);
 	await poll({ elections: [await state({ state: 'SCHEDULED' })] });
 }
@@ -116,7 +115,7 @@ describe('подвійне підтвердження', () => {
 		await createElection(A, config());
 		expect(await listElections()).toEqual([]);
 		expect(await getElection(ID)).toBeNull();
-		const id = await propose(A, { kind: 'SCHEDULE', electionId: ID, configHash: (await getElection(ID, true))!.configHash }, noFind);
+		const id = await propose(A, { kind: 'SCHEDULE', electionId: ID, configHash: (await getElection(ID, true))!.configHash });
 		await expect(approve(A, id)).rejects.toThrow('інший член');
 		await expect(approve({ ...A, uuid: u(9) }, id)).rejects.toThrow('не член');
 		await approve(B, id);
@@ -126,32 +125,39 @@ describe('подвійне підтвердження', () => {
 	});
 	it('зміна налаштувань скасовує пропозицію', async () => {
 		await createElection(A, config());
-		const id = await propose(A, { kind: 'SCHEDULE', electionId: ID, configHash: (await getElection(ID, true))!.configHash }, noFind);
+		const id = await propose(A, { kind: 'SCHEDULE', electionId: ID, configHash: (await getElection(ID, true))!.configHash });
 		await updateElection(A, ID, config({ title: 'Інша назва' }));
 		await expect(approve(B, id)).rejects.toThrow('не діє');
 		expect(await openProposals()).toEqual([]);
 	});
 	it('одночасне підтвердження виконується раз', async () => {
-		await inTx((tx) => addMember(tx, A, { uuid: u(9), nickname: 'CvkC', basis: 'рішення' }));
+		await inTx((tx) => addMember(tx, A, { uuid: u(9), nickname: 'CvkC' }));
 		await createElection(A, config());
-		const id = await propose(A, { kind: 'SCHEDULE', electionId: ID, configHash: (await getElection(ID, true))!.configHash }, noFind);
+		const id = await propose(A, { kind: 'SCHEDULE', electionId: ID, configHash: (await getElection(ID, true))!.configHash });
 		const r = await Promise.allSettled([approve(B, id), approve({ ...B, uuid: u(9), nickname: 'CvkC' }, id)]);
 		expect(r.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
 	});
-	it('склад ЦВК: додати, прибрати, але лишити двох', async () => {
-		await expect(propose(A, { kind: 'CVK_REMOVE', uuid: B.uuid, basis: 'рішення №2' }, noFind)).rejects.toThrow('щонайменше двоє');
-		await approve(B, await propose(A, { kind: 'CVK_ADD', nickname: 'Kapi', basis: 'рішення №2' }, async () => P3));
-		expect(await isMember(P3.uuid)).toBe(true);
-		await approve(A, await propose({ type: 'cvk', ...P3 }, { kind: 'CVK_REMOVE', uuid: B.uuid, basis: 'рішення №3' }, noFind));
+	it('склад ЦВК змінює лише консоль, а виключений одразу втрачає права', async () => {
+		const cli = { type: 'system' as const, name: 'cli' };
+		for (const kind of ['CVK_ADD', 'CVK_REMOVE']) await expect(propose(A, { kind, uuid: B.uuid, nickname: 'Kapi' })).rejects.toThrow('Невідома дія');
+		await inTx((tx) => addMember(tx, cli, P3));
+		await expect(inTx((tx) => addMember(tx, cli, P3))).rejects.toThrow('уже в ЦВК');
+		await createElection(A, config());
+		const id = await propose(B, { kind: 'SCHEDULE', electionId: ID, configHash: (await getElection(ID, true))!.configHash });
+		await inTx((tx) => removeMember(tx, cli, 'cvkb'));
+		await expect(inTx((tx) => removeMember(tx, cli, 'CvkB'))).rejects.toThrow('немає в ЦВК');
+		await expect(approve(A, id)).rejects.toThrow('вже не в ЦВК');
+		await expect(propose(B, { kind: 'CANCEL', electionId: ID, reason: 'Помилка в датах' })).rejects.toThrow('не член');
 		expect((await members()).map((m) => m.nickname).sort()).toEqual(['CvkA', 'Kapi']);
-		await expect(propose(B, { kind: 'CVK_ADD', nickname: 'Bara', basis: 'рішення' }, async () => P4)).rejects.toThrow('не член');
+		await inTx((tx) => addMember(tx, cli, B));
+		expect(await isMember(B.uuid)).toBe(true);
 	});
 	it('скасування і відкликання', async () => {
 		await schedule();
-		const id = await propose(A, { kind: 'CANCEL', electionId: ID, reason: 'Помилка в датах' }, noFind);
+		const id = await propose(A, { kind: 'CANCEL', electionId: ID, reason: 'Помилка в датах' });
 		await expect(withdraw(B, id)).rejects.toThrow('автор');
 		await withdraw(A, id);
-		await approve(A, await propose(B, { kind: 'CANCEL', electionId: ID, reason: 'Помилка в датах' }, noFind));
+		await approve(A, await propose(B, { kind: 'CANCEL', electionId: ID, reason: 'Помилка в датах' }));
 		expect((await poll()).elections[0]).toMatchObject({ cancelled: true, cancelReason: 'Помилка в датах' });
 	});
 });
@@ -180,7 +186,7 @@ describe('заявки', () => {
 		go(8.1);
 		await finalizeDue(new Date());
 		expect((await getElection(ID))!.candidatesHash).toBeNull(); // Bara ще не перевірено
-		await approve(B, await propose(A, { kind: 'REJECT_APPLICATION', applicationId: list[1].id, reason: 'Порушення конституції' }, noFind));
+		await approve(B, await propose(A, { kind: 'REJECT_APPLICATION', applicationId: list[1].id, reason: 'Порушення конституції' }));
 		await finalizeDue(new Date());
 		expect(await candidatesOf(ID)).toEqual([{ id: u(3), nickname: 'Kapi' }]);
 		expect((await applicationsOf(ID)).map((a) => a.status)).toEqual(['REGISTERED', 'REJECTED', 'NOT_REGISTERED', 'WITHDRAWN']);
@@ -238,7 +244,7 @@ describe('плагін', () => {
 		expect(checkResults(p.results)).toEqual([]);
 		expect(await verifyEd25519(p.publicKey, resultsMessage(p.results), p.signature)).toBe(true);
 		await expect(sql`update results set status = 'DISPUTED'`).rejects.toThrow('permission denied');
-		await expect(propose(A, { kind: 'CANCEL', electionId: ID, reason: 'Не подобається результат' }, noFind)).rejects.toThrow('вже не можна');
+		await expect(propose(A, { kind: 'CANCEL', electionId: ID, reason: 'Не подобається результат' })).rejects.toThrow('вже не можна');
 	});
 	it.each([
 		['зайвий бюлетень', { voters: [u(6), u(7)] }, 'не дорівнює'],

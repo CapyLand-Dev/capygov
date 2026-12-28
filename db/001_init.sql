@@ -15,7 +15,6 @@ GRANT USAGE ON SCHEMA public TO capygov_app;
 CREATE TABLE cvk_members (
   uuid        uuid PRIMARY KEY,
   nickname    text NOT NULL,
-  basis       text,
   since       timestamptz NOT NULL DEFAULT now(),
   removed_at  timestamptz
 );
@@ -156,8 +155,7 @@ CREATE TABLE results (
 -- ---------- Подвійне підтвердження ----------
 CREATE TABLE proposals (
   id           bigserial PRIMARY KEY,
-  kind         text NOT NULL CHECK (kind IN ('SCHEDULE','CANCEL','CVK_ADD','CVK_REMOVE',
-                 'REJECT_APPLICATION')),
+  kind         text NOT NULL CHECK (kind IN ('SCHEDULE','CANCEL','REJECT_APPLICATION')),
   election_id  text REFERENCES elections(id),
   payload      jsonb NOT NULL,
   status       text NOT NULL DEFAULT 'OPEN'

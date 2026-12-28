@@ -22,7 +22,9 @@ docker build -f web/Dockerfile --build-arg ORIGIN=https://... .   # з коре�
 ```
 У контейнері, кожна дія потрапляє в журнал:
 ```bash
-npm run cli cvk-add <uuid> <нік> "<підстава>"   # лише перші двоє, далі ЦВК змінює склад сама
+npm run cli cvk-list
+npm run cli cvk-add <нік>                       # гравець має бути зареєстрований на capyland.net
+npm run cli cvk-remove <нік>
 npm run cli plugin-key <публічний ключ>         # ключ плагін пише в лог під час запуску
 npm run cli verify-audit
 ```

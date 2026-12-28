@@ -100,8 +100,9 @@ try {
 		'-e', `CORE_API_URL=http://${N}-api:4000`, '-e', 'SSO_LOGIN_URL=http://localhost:' + (PORT - 1) + '/sso/gov', '-e', `SSO_CLIENT_SECRET=${sso}`, `${N}-web`]);
 	await until('сайт', () => fetch(SITE).then((r) => r.ok, () => false));
 	const cli = (...a) => docker(['exec', `${N}-web`, 'npm', 'run', '-s', 'cli', '--', ...a]);
-	for (const n of CVK) cli('cvk-add', offlineUuid(n), n, 'Рішення парламенту №1');
-	assert.throws(() => cli('cvk-add', offlineUuid('Voter1'), 'Voter1', 'Рішення №2')); ok('перших двох членів ЦВК додано, третього консоль не додає');
+	for (const n of CVK) cli('cvk-add', n);
+	for (const n of ['Nevidomyi', 'Zabanenyi']) assert.throws(() => cli('cvk-add', n));
+	cli('cvk-add', 'Voter2'); assert.match(cli('cvk-remove', 'Voter2'), /\(2\): KomisarA, KomisarB$/); ok('склад ЦВК змінює консоль, невідомого й забаненого не додає');
 	const appEnv = docker(['exec', `${N}-web`, 'sh', '-c', 'for p in /proc/[0-9]*; do [ "$(tr "\\0" " " < $p/cmdline 2>/dev/null)" = "node build/index.js " ] && tr "\\0" "\\n" < $p/environ | cut -d= -f1; done; true']);
 	assert(appEnv.includes('DATABASE_URL') && !appEnv.includes('MIGRATE_DATABASE_URL')); ok('процес сайту не отримує пароль власника бази');
 
@@ -113,7 +114,7 @@ try {
 	await a.goto(`${SITE}/auth/callback?code=${'A'.repeat(64)}&state=${'b'.repeat(43)}`); await a.getByText('Вхід застарів').waitFor(); ok('чужий код без власного запиту входу не приймається');
 	const plain = await login('Voter1'); await plain.getByText('Voter1').waitFor();
 	assert.equal((await plain.goto(`${SITE}/cvk`)).status(), 403);
-	const forged = await plain.request.post(`${SITE}/cvk?/propose`, { form: { kind: 'CVK_REMOVE', uuid: offlineUuid('KomisarA'), basis: 'хочу так' }, headers: { origin: SITE } });
+	const forged = await plain.request.post(`${SITE}/cvk?/propose`, { form: { kind: 'CANCEL', electionId: 'x', reason: 'Хочу скасувати' }, headers: { origin: SITE } });
 	assert.equal(forged.status(), 403); ok('звичайний гравець не бачить панелі й не може надіслати форму ЦВК');
 	const cross = await a.request.post(`${SITE}/cvk?/approve`, { form: { id: '1' }, headers: { origin: 'https://evil.example' } });
 	assert.equal(cross.status(), 403); ok('форму з чужого сайту відхилено');

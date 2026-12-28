@@ -1,6 +1,5 @@
 import { redirect } from '@sveltejs/kit';
 import { Invalid } from '#lib/election.ts';
-import { findPlayer } from '#lib/server/core-api.ts';
 import { approve, members, openProposals, propose, withdraw } from '#lib/server/cvk.ts';
 import { listElections } from '#lib/server/elections.ts';
 import { act } from '#lib/server/web.ts';
@@ -11,10 +10,6 @@ export const load = async () => ({
 	elections: (await listElections(true)).map(({ id, status, config }) => ({ id, status, title: config.title }))
 });
 
-const find = (nickname: string) =>
-	findPlayer(nickname).catch(() => {
-		throw new Invalid('CapyLand зараз не відповідає. Спробуйте за хвилину.');
-	});
 const proposalId = (form: FormData) => {
 	const id = Number(form.get('id'));
 	if (!Number.isSafeInteger(id)) throw new Invalid('Такої пропозиції немає');
@@ -25,7 +20,7 @@ const proposalId = (form: FormData) => {
 export const actions = {
 	propose: async ({ request, locals }) => {
 		const form = await request.formData();
-		const result = await act(() => propose({ type: 'cvk', ...locals.player! }, Object.fromEntries(form), find));
+		const result = await act(() => propose({ type: 'cvk', ...locals.player! }, Object.fromEntries(form)));
 		if ('ok' in result) redirect(303, '/cvk');
 		return result;
 	},

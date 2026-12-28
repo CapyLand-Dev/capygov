@@ -28,6 +28,7 @@
 </p>
 
 <h2>Склад ЦВК</h2>
+<p>Членів ЦВК поки що призначає адміністрація сервера. Сама ЦВК свій склад не змінює, а кожну зміну видно в <a href="/audit">журналі</a>.</p>
 {#each data.members as m (m.uuid)}
-	<div class="panel"><strong>{m.nickname}</strong><div class="small muted">З {formatTime(m.since)}{m.basis ? `. Підстава: ${m.basis}` : ''}</div></div>
+	<div class="panel"><strong>{m.nickname}</strong><div class="small muted">З {formatTime(m.since)}</div></div>
 {:else}<p class="panel">ЦВК ще не сформовано.</p>{/each}

@@ -702,7 +702,6 @@ components:
         uuid: { $ref: '#/components/schemas/Uuid' }
         nickname: { $ref: '#/components/schemas/Nickname' }
         since: { $ref: '#/components/schemas/UtcTime' }
-        basis: { type: string, description: Посилання на рішення парламенту }
 
     PluginKey:
       type: object

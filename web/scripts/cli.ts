@@ -1,30 +1,39 @@
 // Службові дії адміністратора сервера. Кожна потрапляє в публічний журнал.
-//   npm run cli cvk-add <uuid> <нік> "<підстава>"   лише доки в ЦВК менше двох людей
+//   npm run cli cvk-list
+//   npm run cli cvk-add <нік>
+//   npm run cli cvk-remove <нік>
 //   npm run cli plugin-key <публічний ключ>
 //   npm run cli verify-audit
 import { verifyChain } from '../src/lib/server/audit.ts';
-import { addMember } from '../src/lib/server/cvk.ts';
+import { findPlayer } from '../src/lib/server/core-api.ts';
+import { addMember, members, removeMember } from '../src/lib/server/cvk.ts';
 import { inTx, sql } from '../src/lib/server/db.ts';
 import { setPluginKey } from '../src/lib/server/plugin.ts';
 
 const [command, ...args] = process.argv.slice(2);
 const actor = { type: 'system', name: 'cli' } as const;
+const list = async () => {
+	const all = await members();
+	console.log(`Склад ЦВК (${all.length}): ${all.map((m) => m.nickname).join(', ') || 'нікого'}`);
+	if (all.length < 2) console.log('Увага: для рішень потрібно щонайменше двоє.');
+};
 try {
-	if (command === 'cvk-add') {
-		const [uuid, nickname, basis] = args;
-		if (!/^[0-9a-f-]{36}$/.test(uuid ?? '') || !/^[A-Za-z0-9_]{3,16}$/.test(nickname ?? '') || !basis) throw new Error('cvk-add <uuid> <нік> "<підстава>"');
-		await inTx(async (tx) => {
-			const [{ n }] = await tx`select count(*)::int as n from cvk_members where removed_at is null`;
-			if (n >= 2) throw new Error('У ЦВК уже двоє або більше. Далі склад змінює сама ЦВК у панелі.');
-			await addMember(tx, actor, { uuid, nickname, basis });
-		});
-		console.log(`${nickname} у складі ЦВК`);
+	if (command === 'cvk-list') await list();
+	else if (command === 'cvk-add') {
+		const player = await findPlayer(args[0] ?? '');
+		if (!player) throw new Error('Такого гравця немає на сайті CapyLand або він заблокований');
+		await inTx((tx) => addMember(tx, actor, player));
+		await list();
+	} else if (command === 'cvk-remove') {
+		if (!args[0]) throw new Error('cvk-remove <нік>');
+		await inTx((tx) => removeMember(tx, actor, args[0]));
+		await list();
 	} else if (command === 'plugin-key') console.log('keyId', await setPluginKey(args[0] ?? '', actor));
 	else if (command === 'verify-audit') {
 		const broken = await verifyChain();
 		if (broken) throw new Error(`Журнал пошкоджено, перший невірний запис: ${broken}`);
 		console.log('Журнал цілий');
-	} else throw new Error('Команди: cvk-add, plugin-key, verify-audit');
+	} else throw new Error('Команди: cvk-list, cvk-add, cvk-remove, plugin-key, verify-audit');
 } catch (e) {
 	console.error((e as Error).message);
 	process.exitCode = 1;

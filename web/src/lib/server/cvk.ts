@@ -3,8 +3,8 @@ import { audit, type Actor } from './audit.ts';
 import { inTx, json, sql, utc, type Tx } from './db.ts';
 import { lockElection } from './elections.ts';
 
-export type Member = { uuid: string; nickname: string; since: string; basis?: string };
-export type Kind = 'SCHEDULE' | 'CANCEL' | 'CVK_ADD' | 'CVK_REMOVE' | 'REJECT_APPLICATION';
+export type Member = { uuid: string; nickname: string; since: string };
+export type Kind = 'SCHEDULE' | 'CANCEL' | 'REJECT_APPLICATION';
 export type Proposal = {
 	id: number;
 	kind: Kind;
@@ -21,8 +21,7 @@ export const members = async (): Promise<Member[]> =>
 	(await sql`select * from cvk_members where removed_at is null order by since`).map((r) => ({
 		uuid: r.uuid,
 		nickname: r.nickname,
-		since: utc(r.since),
-		...(r.basis ? { basis: r.basis } : {})
+		since: utc(r.since)
 	}));
 
 export const isMember = async (uuid: string, db: Tx | typeof sql = sql) =>
@@ -60,24 +59,15 @@ async function guard(tx: Tx, kind: Kind, electionId: string | null, p: Record<st
 		// Після закриття скасувати можна лише вибори без кандидатів: результатів у них не буде ніколи.
 		const stuck = e.status === 'CLOSED' && !(await tx`select 1 from candidates where election_id = ${electionId} limit 1`).length;
 		if (!NOT_FINISHED.includes(e.status) && !stuck) throw new Invalid('Ці вибори вже не можна скасувати');
-	} else if (kind === 'REJECT_APPLICATION') {
+	} else {
 		const e = await lockElection(tx, electionId!);
 		if (e.candidatesHash) throw new Invalid('Список кандидатів уже зафіксовано');
 		const [a] = await tx`select status from applications where id = ${p.applicationId} and election_id = ${electionId}`;
 		if (a?.status !== 'SUBMITTED') throw new Invalid('Цю заявку вже розглянуто');
-	} else if (kind === 'CVK_ADD') {
-		if (await isMember(p.uuid, tx)) throw new Invalid('Цей гравець уже в ЦВК');
-	} else {
-		const rows = await tx`select uuid from cvk_members where removed_at is null for update`;
-		if (!rows.some((r) => r.uuid === p.uuid)) throw new Invalid('Цього гравця немає в ЦВК');
-		if (rows.length <= 2) throw new Invalid('У ЦВК має лишитися щонайменше двоє, інакше ніхто не зможе підтверджувати рішення');
 	}
 }
 
-/** Шукає гравця за ніком у core-api. Передається ззовні, щоб модуль не залежав від мережі. */
-export type FindPlayer = (nickname: string) => Promise<{ uuid: string; nickname: string } | null>;
-
-export async function propose(actor: Extract<Actor, { uuid: string }>, input: Record<string, unknown>, findPlayer: FindPlayer): Promise<number> {
+export async function propose(actor: Extract<Actor, { uuid: string }>, input: Record<string, unknown>): Promise<number> {
 	const kind = input.kind as Kind;
 	let electionId: string | null = null;
 	let payload: Record<string, unknown>;
@@ -93,15 +83,6 @@ export async function propose(actor: Extract<Actor, { uuid: string }>, input: Re
 		if (!a) throw new Invalid('Такої заявки немає');
 		electionId = a.election_id;
 		payload = { applicationId: id, nickname: a.nickname, reason: text(input.reason, 10, 1000, 'Причина') };
-	} else if (kind === 'CVK_ADD') {
-		const player = await findPlayer(text(input.nickname, 3, 16, 'Нік'));
-		if (!player) throw new Invalid('Гравця з таким ніком не знайдено');
-		payload = { uuid: player.uuid, nickname: player.nickname, basis: text(input.basis, 5, 500, 'Рішення парламенту') };
-	} else if (kind === 'CVK_REMOVE') {
-		const uuid = text(input.uuid, 36, 36, 'Гравець');
-		const [m] = await sql`select nickname from cvk_members where uuid::text = ${uuid} and removed_at is null`;
-		if (!m) throw new Invalid('Цього гравця немає в ЦВК');
-		payload = { uuid, nickname: m.nickname, basis: text(input.basis, 5, 500, 'Рішення парламенту') };
 	} else throw new Invalid('Невідома дія');
 
 	return inTx(async (tx) => {
@@ -143,14 +124,9 @@ export async function approve(actor: Extract<Actor, { uuid: string }>, id: numbe
 		} else if (p.kind === 'CANCEL') {
 			await tx`update elections set status = 'CANCELLED', cancel_reason = ${v.reason} where id = ${p.election_id}`;
 			await audit(tx, actor, 'ELECTION_CANCELLED', p.election_id, {}, { status: 'CANCELLED', reason: v.reason });
-		} else if (p.kind === 'REJECT_APPLICATION') {
+		} else {
 			await tx`update applications set status = 'REJECTED', status_reason = ${v.reason} where id = ${v.applicationId}`;
 			await audit(tx, actor, 'APPLICATION_REJECTED', p.election_id, { status: 'SUBMITTED' }, { status: 'REJECTED', ...v });
-		} else if (p.kind === 'CVK_ADD') {
-			await addMember(tx, actor, v as never);
-		} else {
-			await tx`update cvk_members set removed_at = now() where uuid = ${v.uuid}`;
-			await audit(tx, actor, 'CVK_MEMBER_REMOVED', null, { uuid: v.uuid, nickname: v.nickname }, { basis: v.basis });
 		}
 	});
 }
@@ -164,9 +140,18 @@ export async function withdraw(actor: Extract<Actor, { uuid: string }>, id: numb
 	});
 }
 
-export async function addMember(tx: Tx, actor: Actor, m: { uuid: string; nickname: string; basis: string }) {
+// Склад змінює лише адміністратор командою на сервері (scripts/cli.ts). На сайті такої дії немає навмисно:
+// ЦВК не повинна обирати сама себе.
+export async function addMember(tx: Tx, actor: Actor, m: { uuid: string; nickname: string }) {
+	if (await isMember(m.uuid, tx)) throw new Invalid(`${m.nickname} уже в ЦВК`);
 	await tx`
-		insert into cvk_members (uuid, nickname, basis) values (${m.uuid}, ${m.nickname}, ${m.basis})
-		on conflict (uuid) do update set nickname = excluded.nickname, basis = excluded.basis, since = now(), removed_at = null`;
-	await audit(tx, actor, 'CVK_MEMBER_ADDED', null, {}, { uuid: m.uuid, nickname: m.nickname, basis: m.basis });
+		insert into cvk_members (uuid, nickname) values (${m.uuid}, ${m.nickname})
+		on conflict (uuid) do update set nickname = excluded.nickname, since = now(), removed_at = null`;
+	await audit(tx, actor, 'CVK_MEMBER_ADDED', null, {}, { uuid: m.uuid, nickname: m.nickname });
+}
+
+export async function removeMember(tx: Tx, actor: Actor, nickname: string) {
+	const [m] = await tx`update cvk_members set removed_at = now() where lower(nickname) = lower(${nickname}) and removed_at is null returning uuid, nickname`;
+	if (!m) throw new Invalid(`Гравця ${nickname} немає в ЦВК`);
+	await audit(tx, actor, 'CVK_MEMBER_REMOVED', null, { uuid: m.uuid, nickname: m.nickname }, {});
 }
