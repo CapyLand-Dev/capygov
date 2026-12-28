@@ -6,6 +6,7 @@ RUN npm ci
 ARG ORIGIN
 ENV ORIGIN=${ORIGIN}
 COPY web/ ./
+COPY openapi.yaml /openapi.yaml
 RUN npm run build
 
 FROM node:22-slim

@@ -15,13 +15,15 @@ info:
     name: MIT
     identifier: MIT
 servers:
+  - url: /api/v1
+    description: Сайт, з якого відкрито цей документ
   - url: https://gov.capyland.net/api/v1
 
 tags:
+  - name: public
+    description: Відкрито для всіх, без входу й ключа, з будь-якого сайту (CORS).
   - name: plugin
     description: Лише для плагіна capyland-elections. Підпис Ed25519.
-  - name: public
-    description: Без входу.
 
 paths:
   # ---------------- plugin ----------------

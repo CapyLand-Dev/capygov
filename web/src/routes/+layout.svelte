@@ -8,6 +8,7 @@
 		{ href: '/', label: 'Вибори' },
 		{ href: '/how', label: 'Як це працює' },
 		{ href: '/audit', label: 'Журнал' },
+		{ href: '/api', label: 'API' },
 		...(data.cvk ? [{ href: '/cvk', label: 'Панель ЦВК' }] : [])
 	]);
 </script>
