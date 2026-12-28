@@ -8,13 +8,6 @@ libraries:
   - org.jetbrains.kotlin:kotlin-stdlib:${kotlinVersion}
 commands:
   vybory:
-    description: Вибори — голосування на дільниці, реєстрація кандидата
-    usage: /vybory [kandydat]
+    description: Проголосувати на дільниці або подивитися, коли вибори
+    usage: /vybory
     aliases: [elections]
-  vybory-admin:
-    description: Службові команди плагіна виборів
-    usage: /vybory-admin <key|status|sync>
-    permission: capyelections.admin
-permissions:
-  capyelections.admin:
-    default: op
