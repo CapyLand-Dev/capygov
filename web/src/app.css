@@ -70,11 +70,11 @@ button:hover, .button:hover { border-color: var(--field-line); }
 .link { min-block-size: 44px; padding: 0.25rem 0.5rem; background: none; border: 0; color: var(--muted); font-weight: 400; text-decoration: underline; text-underline-offset: 0.2em; }
 button:disabled { opacity: 0.55; cursor: default; }
 
-.field { display: grid; gap: 0.35rem; margin-block-end: 1.25rem; }
+.field { display: grid; align-content: start; gap: 0.35rem; min-inline-size: 0; margin-block-end: 1.25rem; }
 .field > label, .field > .label, legend { font-weight: 600; }
 .hint { color: var(--muted); font-size: 0.875rem; }
 input:not([type='checkbox'], [type='radio']), textarea, select {
-	inline-size: 100%; min-block-size: 48px; padding: 0.65rem 0.8rem;
+	inline-size: 100%; min-inline-size: 0; min-block-size: 48px; padding: 0.65rem 0.8rem;
 	font: inherit; font-size: max(1rem, 1em); color: inherit;
 	background: var(--bg); border: 1px solid var(--field-line); border-radius: 10px;
 }
@@ -84,4 +84,4 @@ input[type='checkbox'], input[type='radio'] { inline-size: 1.25rem; block-size: 
 .check { display: flex; gap: 0.75rem; align-items: center; min-block-size: 48px; font-weight: 400; }
 fieldset { border: 1px solid var(--line); border-radius: 14px; padding: 1.25rem; margin: 0 0 1.25rem; min-inline-size: 0; }
 legend { padding-inline: 0.5rem; }
-.cols { display: grid; gap: 0 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.cols { display: grid; gap: 0 1.25rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }

@@ -17,5 +17,5 @@ node plugin/e2e/run.mjs /шлях/до/теки 776   # 776 — протокол
 ```
 
 ## Тестові вибори
-Поки немає синхронізації з API, вибори завантажуються лише з файлу: `-Dcapyelections.dev=/шлях/dev.json`.
+Замість API вибори можна взяти з файлу: `-Dcapyelections.dev=/шлях/dev.json`.
 Формат: `{"config": <ElectionConfig>, "candidates": [<Candidate>]}`. Плагін попереджає про це в консолі.

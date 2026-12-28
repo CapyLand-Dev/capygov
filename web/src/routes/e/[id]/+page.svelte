@@ -73,8 +73,8 @@
 {#if live}
 	<section class="panel" aria-labelledby="turnout">
 		<h2 id="turnout" style="margin-block-start: 0">Явка</h2>
-		<p class="big display tabular">{e.voted ?? 0}{#if e.eligible}<span class="muted"> із {e.eligible}</span>{/if}</p>
-		<p class="muted small">{e.lastSyncAt ? `Дані з сервера: ${formatTime(e.lastSyncAt)}` : 'Сервер ще не надіслав даних.'} Хто скільки набрав, до закриття не знає ніхто, навіть ЦВК.</p>
+		<p class="big display tabular">{e.voted ?? 0}{#if e.eligible}<span class="muted">{` із ${e.eligible}`}</span>{/if}</p>
+		<p class="muted small">{e.lastSyncAt ? `Дані з сервера: ${formatTime(e.lastSyncAt)}.` : 'Сервер ще не надіслав даних.'} Хто скільки набрав, до закриття не знає ніхто, навіть ЦВК.</p>
 	</section>
 	{#if e.status === 'CLOSED'}<p class="muted">Голосування закрито. Результати з'являться, щойно ігровий сервер їх надішле, зазвичай за хвилину.</p>{/if}
 {/if}
