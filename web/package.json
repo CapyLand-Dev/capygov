@@ -1,0 +1,31 @@
+{
+  "name": "capygov-web",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "vite dev --port 3200",
+    "build": "vite build",
+    "start": "node scripts/migrate.js && node build/index.js",
+    "cli": "node scripts/cli.ts",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "test": "scripts/test.sh"
+  },
+  "dependencies": {
+    "postgres": "^4.0.0"
+  },
+  "devDependencies": {
+    "@sveltejs/adapter-node": "^6.0.1",
+    "@sveltejs/kit": "^3.1.1",
+    "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "@types/node": "^26.6.6",
+    "svelte": "^5.57.3",
+    "svelte-check": "^4.7.8",
+    "typescript": "^6.0.3",
+    "vite": "^8.3.6",
+    "vitest": "^5.1.0"
+  },
+  "imports": {
+    "#lib/*": "./src/lib/*"
+  }
+}
