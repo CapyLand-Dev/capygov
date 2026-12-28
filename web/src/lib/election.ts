@@ -29,9 +29,9 @@ export const MIN_FINAL_MS = DAY;
 
 /** Помилка, текст якої можна показати користувачу. */
 export class Invalid extends Error {}
-const need = (ok: unknown, message: string): asserts ok => {
+function need(ok: unknown, message: string): asserts ok {
 	if (!ok) throw new Invalid(message);
-};
+}
 
 type Obj = Record<string, unknown>;
 function obj(v: unknown, name: string, keys: string[]): Obj {

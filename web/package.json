@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite dev --port 3200",
     "build": "vite build",
-    "start": "node scripts/migrate.js && node build/index.js",
+    "start": "node scripts/migrate.js && exec env -u MIGRATE_DATABASE_URL node build/index.js",
     "cli": "node scripts/cli.ts",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "test": "scripts/test.sh"

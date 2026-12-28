@@ -1,0 +1,87 @@
+@font-face {
+	font-family: 'Unbounded';
+	src: url('/fonts/Unbounded.ttf') format('truetype');
+	font-weight: 200 900;
+	font-display: swap;
+}
+
+:root {
+	color-scheme: dark;
+	--bg: #19161d;
+	--surface: #221e27;
+	--surface-2: #2c2733;
+	--line: rgb(255 255 255 / 0.1);
+	--field-line: #8b8296;
+	--text: #f3f1f5;
+	--muted: #b3abbd;
+	--accent: #ff9a1f;
+	--accent-ink: #1f1100;
+	--ok: #6fd39a;
+	--danger: #ff8a8a;
+	accent-color: var(--accent);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--text);
+	font: 1rem/1.6 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	-webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, .display { font-family: 'Unbounded', system-ui, sans-serif; line-height: 1.25; text-wrap: balance; }
+h1 { font-size: clamp(1.5rem, 1.1rem + 2vw, 2.25rem); font-weight: 700; margin: 0 0 0.75rem; }
+h2 { font-size: 1.2rem; font-weight: 600; margin: 2.5rem 0 1rem; }
+h3 { font-size: 1rem; font-weight: 600; margin: 0 0 0.5rem; }
+p { margin: 0 0 0.75rem; text-wrap: pretty; }
+a { color: var(--accent); text-underline-offset: 0.2em; }
+ul, ol { padding-inline-start: 1.25rem; margin: 0 0 0.75rem; }
+code, .code { font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace; font-size: 0.875em; overflow-wrap: anywhere; }
+pre { overflow: auto; margin: 0.5rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+summary { cursor: pointer; padding-block: 0.4rem; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.wrap { width: min(100% - 2rem, 62rem); margin-inline: auto; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 1.25rem; margin-block-end: 1rem; }
+.panel > :last-child { margin-block-end: 0; }
+.muted { color: var(--muted); }
+.small { font-size: 0.875rem; }
+.ok { color: var(--ok); }
+.bad { color: var(--danger); }
+.tabular { font-variant-numeric: tabular-nums; }
+.row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+.between { justify-content: space-between; }
+.stack { display: grid; gap: 1rem; }
+.text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.notice { border: 1px solid var(--accent); border-radius: 14px; padding: 1rem 1.25rem; margin-block-end: 1rem; }
+.notice.danger { border-color: var(--danger); }
+.notice > :last-child { margin-block-end: 0; }
+
+button, .button {
+	display: inline-flex; align-items: center; justify-content: center;
+	min-block-size: 48px; padding: 0.5rem 1.25rem;
+	border: 1px solid var(--line); border-radius: 10px;
+	background: var(--surface-2); color: var(--text);
+	font: inherit; font-weight: 600; text-decoration: none; cursor: pointer;
+}
+button:hover, .button:hover { border-color: var(--field-line); }
+.primary { background: linear-gradient(180deg, #ffa901, #ff7b02); color: var(--accent-ink); border-color: transparent; }
+.primary:hover { filter: brightness(1.07); }
+.link { min-block-size: 44px; padding: 0.25rem 0.5rem; background: none; border: 0; color: var(--muted); font-weight: 400; text-decoration: underline; text-underline-offset: 0.2em; }
+button:disabled { opacity: 0.55; cursor: default; }
+
+.field { display: grid; gap: 0.35rem; margin-block-end: 1.25rem; }
+.field > label, .field > .label, legend { font-weight: 600; }
+.hint { color: var(--muted); font-size: 0.875rem; }
+input:not([type='checkbox'], [type='radio']), textarea, select {
+	inline-size: 100%; min-block-size: 48px; padding: 0.65rem 0.8rem;
+	font: inherit; font-size: max(1rem, 1em); color: inherit;
+	background: var(--bg); border: 1px solid var(--field-line); border-radius: 10px;
+}
+textarea { min-block-size: 9rem; resize: vertical; }
+input:user-invalid, textarea:user-invalid, select:user-invalid { border-color: var(--danger); }
+input[type='checkbox'], input[type='radio'] { inline-size: 1.25rem; block-size: 1.25rem; flex: none; margin: 0; }
+.check { display: flex; gap: 0.75rem; align-items: center; min-block-size: 48px; font-weight: 400; }
+fieldset { border: 1px solid var(--line); border-radius: 14px; padding: 1.25rem; margin: 0 0 1.25rem; min-inline-size: 0; }
+legend { padding-inline: 0.5rem; }
+.cols { display: grid; gap: 0 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }

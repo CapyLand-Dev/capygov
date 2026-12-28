@@ -191,7 +191,6 @@ CREATE TABLE sessions (
   token_hash   char(64) PRIMARY KEY,       -- SHA-256 токена, сам токен лише в cookie
   user_uuid    uuid NOT NULL,
   nickname     text NOT NULL,
-  csrf_token   text NOT NULL,
   created_at   timestamptz NOT NULL DEFAULT now(),
   expires_at   timestamptz NOT NULL
 );
