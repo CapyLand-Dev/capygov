@@ -11,7 +11,7 @@
 	const scheduling = $derived(data.proposals.some((p) => p.kind === 'SCHEDULE'));
 	const waiting = $derived(data.applications.filter((a) => a.status === 'SUBMITTED' && a.check === 'PENDING'));
 	const overdue = $derived(!e.candidatesHash && Date.parse(e.config.candidatesFinalAt) < Date.now() && waiting.length > 0);
-	const running = $derived(['SCHEDULED', 'REGISTRATION', 'CAMPAIGN', 'VOTING'].includes(e.status));
+	const running = $derived(['SCHEDULED', 'REGISTRATION', 'CAMPAIGN', 'VOTING'].includes(e.status) || (e.status === 'CLOSED' && !data.applications.some((a) => a.status === 'REGISTERED')));
 </script>
 
 <svelte:head><title>{e.config.title}: ЦВК</title></svelte:head>

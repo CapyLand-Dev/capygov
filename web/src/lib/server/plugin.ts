@@ -7,8 +7,13 @@ import { candidatesOf } from './elections.ts';
 const PLUGIN: Actor = { type: 'plugin' };
 
 export class ApiError extends Error {
-	constructor(readonly status: number, readonly code: string) {
+	// Без скорочення `readonly` у параметрах: CLI запускає цей файл напряму через Node.
+	readonly status: number;
+	readonly code: string;
+	constructor(status: number, code: string) {
 		super(code);
+		this.status = status;
+		this.code = code;
 	}
 }
 

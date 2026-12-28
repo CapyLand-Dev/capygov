@@ -57,7 +57,9 @@ async function guard(tx: Tx, kind: Kind, electionId: string | null, p: Record<st
 		if (Date.parse(e.config.registrationStartsAt) <= Date.now()) throw new Invalid('Реєстрація має починатися в майбутньому');
 	} else if (kind === 'CANCEL') {
 		const e = await lockElection(tx, electionId!);
-		if (!NOT_FINISHED.includes(e.status)) throw new Invalid('Ці вибори вже не можна скасувати');
+		// Після закриття скасувати можна лише вибори без кандидатів: результатів у них не буде ніколи.
+		const stuck = e.status === 'CLOSED' && !(await tx`select 1 from candidates where election_id = ${electionId} limit 1`).length;
+		if (!NOT_FINISHED.includes(e.status) && !stuck) throw new Invalid('Ці вибори вже не можна скасувати');
 	} else if (kind === 'REJECT_APPLICATION') {
 		const e = await lockElection(tx, electionId!);
 		if (e.candidatesHash) throw new Invalid('Список кандидатів уже зафіксовано');
