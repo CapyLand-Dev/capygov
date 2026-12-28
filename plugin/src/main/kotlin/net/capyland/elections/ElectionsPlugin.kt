@@ -15,6 +15,7 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
 /** Вибори разом з остаточним списком кандидатів. Копія в пам'яті для основного потоку. */
@@ -26,6 +27,7 @@ class ElectionView(val stored: Store.StoredElection, val candidates: List<Candid
 class ElectionsPlugin : JavaPlugin() {
     private lateinit var store: Store
     private lateinit var dbThread: ExecutorService
+    private var netThread: ScheduledExecutorService? = null
     private val votes = VoteFlow(this)
     private val snapshotsRunning = mutableSetOf<String>() // лише основний потік
 
@@ -36,18 +38,52 @@ class ElectionsPlugin : JavaPlugin() {
         Files.createDirectories(dataPath)
         store = Store(dataPath.resolve("elections.db"), onVacuumError = { logger.warning("Не вдалося перебудувати базу: ${it.message}") })
         dbThread = Executors.newSingleThreadExecutor { Thread(it, "CapyElections-DB") }
-        System.getProperty(DEV_PROPERTY)?.let { loadDevElection(Path.of(it)) }
+        val dev = System.getProperty(DEV_PROPERTY)
+        if (dev != null) loadDevElection(Path.of(dev)) else startSync()
         reload(store)
         server.scheduler.runTaskTimer(this, Runnable(::tick), 20L, 20L)
     }
 
     override fun onDisable() {
+        netThread?.shutdownNow()?.also { netThread!!.awaitTermination(30, TimeUnit.SECONDS) }
         if (!::dbThread.isInitialized) return
         dbThread.shutdown()
         // Прийняті голоси мають дописатися, перш ніж база закриється.
         if (!dbThread.awaitTermination(30, TimeUnit.SECONDS)) logger.severe("База не встигла завершити роботу за 30 с")
         store.close()
     }
+
+    private fun startSync() {
+        saveDefaultConfig()
+        val url = config.getString("apiUrl").orEmpty()
+        // http дозволено лише явно, для тестового стенда.
+        if (!url.startsWith("https://") && !java.lang.Boolean.getBoolean(HTTP_PROPERTY)) {
+            logger.severe("apiUrl має починатися з https://. Синхронізацію вимкнено.")
+            return
+        }
+        val key = Crypto.loadOrCreate(Path.of(config.getString("privateKeyPath")!!).toAbsolutePath())
+        logger.info("Публічний ключ плагіна: ${key.publicB64url} (keyId ${key.keyId})")
+        @Suppress("UnstableApiUsage")
+        val sync = SyncService(store, ApiClient(url, key), key, pluginMeta.version, ::checkCandidate, logger::info, logger::warning)
+        val net = Executors.newSingleThreadScheduledExecutor { Thread(it, "CapyElections-Net") }
+        netThread = net
+        val period = java.lang.Long.getLong(PERIOD_PROPERTY, 30L)
+        var failures = 0
+        fun run() {
+            val ok = runCatching { sync.syncOnce() }
+                .onFailure { if (failures == 0) logger.warning("API недоступний (${it.javaClass.simpleName}). Голосування це не зупиняє.") }
+                .getOrDefault(false)
+            failures = if (ok) 0 else failures + 1
+            runCatching { sync.sendResults() }.onFailure { logger.warning("Помилка надсилання результатів: ${it.javaClass.simpleName}") }
+            runCatching { reload(store) }
+            if (!net.isShutdown) runCatching { net.schedule(::run, minOf(period shl minOf(failures, 4), maxOf(period, 300L)), TimeUnit.SECONDS) }
+        }
+        net.execute(::run)
+    }
+
+    /** Викликається з мережевого потоку, а Bukkit API читає в основному. */
+    private fun checkCandidate(player: UUID, req: Requirements): CheckFailure? =
+        server.scheduler.callSyncMethod(this) { failure(server.getOfflinePlayer(player), req, Instant.now()) }.get(30, TimeUnit.SECONDS)
 
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<out String>): Boolean {
         if (sender is Player) votes.open(sender) else sender.sendMessage("Голосувати можна лише в грі.")
@@ -83,7 +119,7 @@ class ElectionsPlugin : JavaPlugin() {
         val deadline = System.nanoTime() + SNAPSHOT_BUDGET_NANOS
         while (players.hasNext() && System.nanoTime() < deadline) {
             val p = players.next()
-            if (meets(p, cfg.voter, now)) found += p.uniqueId
+            if (failure(p, cfg.voter, now) == null) found += p.uniqueId
         }
         if (players.hasNext()) {
             server.scheduler.runTaskLater(this, Runnable { takeSnapshot(cfg, players, now, found) }, 1L)
@@ -96,13 +132,17 @@ class ElectionsPlugin : JavaPlugin() {
         }
     }
 
-    private fun meets(p: OfflinePlayer, req: Requirements, now: Instant): Boolean {
+    private fun failure(p: OfflinePlayer, req: Requirements, now: Instant): CheckFailure? {
         val first = p.firstPlayed
-        if (first == 0L || Duration.between(Instant.ofEpochMilli(first), now).toDays() < req.minAccountAgeDays) return false
-        return p.getStatistic(Statistic.PLAY_ONE_MINUTE) / TICKS_PER_HOUR >= req.minPlaytimeHours // попри назву, це тіки
+        return when {
+            first == 0L -> CheckFailure.NEVER_PLAYED
+            Duration.between(Instant.ofEpochMilli(first), now).toDays() < req.minAccountAgeDays -> CheckFailure.ACCOUNT_AGE
+            p.getStatistic(Statistic.PLAY_ONE_MINUTE) / TICKS_PER_HOUR < req.minPlaytimeHours -> CheckFailure.PLAYTIME // попри назву, це тіки
+            else -> null
+        }
     }
 
-    /** Лише для тестового сервера, поки немає синхронізації з API: -Dcapyelections.dev=файл.json */
+    /** Лише для тестового сервера, замість синхронізації з API: -Dcapyelections.dev=файл.json */
     private fun loadDevElection(file: Path) {
         logger.warning("ТЕСТОВИЙ РЕЖИМ: вибори завантажено з $file, а не з API")
         val o = JsonParser.parseString(Files.readString(file)).asJsonObject
@@ -116,6 +156,8 @@ class ElectionsPlugin : JavaPlugin() {
 
     private companion object {
         const val DEV_PROPERTY = "capyelections.dev"
+        const val HTTP_PROPERTY = "capyelections.allowHttp"
+        const val PERIOD_PROPERTY = "capyelections.syncSeconds"
         const val TICKS_PER_HOUR = 20 * 3600
         const val SNAPSHOT_BUDGET_NANOS = 5_000_000L
     }

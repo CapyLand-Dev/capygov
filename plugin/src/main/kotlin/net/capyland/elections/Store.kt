@@ -132,7 +132,7 @@ class Store(
         require(BallotCode.PLAYER_PART.matches(playerPart)) { "некоректна частина коду" }
         val result = tx {
             val e = election(electionId)
-            if (e == null || !e.snapshotDone || e.config.stateAt(now, e.cancelled) != ElectionState.VOTING) return@tx VoteResult.NotOpen
+            if (e == null || !e.snapshotDone || e.resultsStatus != null || e.config.stateAt(now, e.cancelled) != ElectionState.VOTING) return@tx VoteResult.NotOpen
             if (!isEligible(electionId, player)) return@tx VoteResult.NotEligible
             if (count("SELECT COUNT(*) FROM candidates WHERE election_id = ? AND id = ?", electionId, candidateId.toString()) == 0)
                 return@tx VoteResult.BadCandidate
